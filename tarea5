@@ -1,0 +1,160 @@
+from heapq import heappush, heappop
+from math import sqrt
+
+def goal_positions_map(goal):
+    return {tile: divmod(i, 3) for i, tile in enumerate(goal)}
+
+def heuristic_misplaced(state, goal):
+    count = 0
+    for i in range(len(state)):
+        if state[i] != 0 and state[i] != goal[i]:
+            count += 1
+    return count
+
+def heuristic_manhattan(state, goal_positions):
+    dist = 0
+    for i, tile in enumerate(state):
+        if tile == 0:
+            continue
+        r, c = divmod(i, 3)
+        gr, gc = goal_positions[tile]
+        dist += abs(r - gr) + abs(c - gc)
+    return dist
+
+def heuristic_euclidean(state, goal_positions):
+    dist = 0
+    for i, tile in enumerate(state):
+        if tile == 0:
+            continue
+        r, c = divmod(i, 3)
+        gr, gc = goal_positions[tile]
+        dist += sqrt((r - gr) ** 2 + (c - gc) ** 2)
+    return dist
+
+def evaluate_heuristic(state, goal, goal_positions, heuristic_type):
+    if heuristic_type == "mal_colocadas":
+        return heuristic_misplaced(state, goal)
+    elif heuristic_type == "manhattan":
+        return heuristic_manhattan(state, goal_positions)
+    elif heuristic_type == "euclidiana":
+        return heuristic_euclidean(state, goal_positions)
+    else:
+        raise ValueError("Heurística no válida")
+
+def neighbors(state):
+    idx = state.index(0)
+    r, c = divmod(idx, 3)
+    result = []
+
+    for dr, dc, action in [
+        (-1, 0, "ARRIBA"),
+        (1, 0, "ABAJO"),
+        (0, -1, "IZQUIERDA"),
+        (0, 1, "DERECHA"),
+    ]:
+        nr, nc = r + dr, c + dc
+        if 0 <= nr < 3 and 0 <= nc < 3:
+            nidx = nr * 3 + nc
+            new_state = list(state)
+            new_state[idx], new_state[nidx] = new_state[nidx], new_state[idx]
+            result.append((tuple(new_state), action))
+
+    return result
+
+def inversion_count(state):
+    arr = [x for x in state if x != 0]
+    inv = 0
+    for i in range(len(arr)):
+        for j in range(i + 1, len(arr)):
+            if arr[i] > arr[j]:
+                inv += 1
+    return inv
+
+def is_solvable(start, goal):
+    return inversion_count(start) % 2 == inversion_count(goal) % 2
+
+def astar(start, goal, heuristic_type="manhattan"):
+    if not is_solvable(start, goal):
+        return None
+
+    goal_positions = goal_positions_map(goal)
+
+    open_heap = []
+    g_score = {start: 0}
+    came_from = {start: (None, None)}
+
+    h0 = evaluate_heuristic(start, goal, goal_positions, heuristic_type)
+    heappush(open_heap, (h0, 0, start))
+
+    visited = set()
+
+    while open_heap:
+        f, g, current = heappop(open_heap)
+
+        if current in visited:
+            continue
+        visited.add(current)
+
+        if current == goal:
+            actions = []
+            states = [current]
+
+            while came_from[current][0] is not None:
+                parent, action = came_from[current]
+                actions.append(action)
+                current = parent
+                states.append(current)
+
+            actions.reverse()
+            states.reverse()
+            return actions, states
+
+        for nxt, action in neighbors(current):
+            tentative_g = g + 1
+
+            if nxt not in g_score or tentative_g < g_score[nxt]:
+                g_score[nxt] = tentative_g
+                h = evaluate_heuristic(nxt, goal, goal_positions, heuristic_type)
+                heappush(open_heap, (tentative_g + h, tentative_g, nxt))
+                came_from[nxt] = (current, action)
+
+    return None
+
+def print_board(state):
+    for i in range(0, 9, 3):
+        row = state[i:i+3]
+        print(" ".join("_" if x == 0 else str(x) for x in row))
+    print()
+
+if __name__ == "__main__":
+    start = (
+        7, 2, 4,
+        5, 0, 6,
+        8, 3, 1
+    )
+
+    goal = (
+        0, 1, 2,
+        3, 4, 5,
+        6, 7, 8
+    )
+
+    heuristica = "manhattan"
+    # Opciones:
+    # "mal_colocadas"
+    # "manhattan"
+    # "euclidiana"
+
+    result = astar(start, goal, heuristica)
+
+    if result is None:
+        print("No tiene solución.")
+    else:
+        actions, states = result
+        print("Solución encontrada")
+        print("Heurística usada:", heuristica)
+        print("Pasos:", len(actions))
+        print("Acciones:", actions)
+        print("\n--- Recorrido de estados ---\n")
+        for s in states:
+            print_board(s)
